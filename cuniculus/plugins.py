@@ -23,6 +23,7 @@ class Plugin:
     bloom: float = 0.8
     aberration: float = 1.0
     order: int = 100
+    buffer: int = 0              # lines in the optional mainBuffer pass, 0 = no such pass
 
     def source(self) -> str:
         return self.shader.read_text(encoding="utf-8")
@@ -48,7 +49,8 @@ def discover() -> list[Plugin]:
                     description=str(m.get("description", "")), shader=shader,
                     bloom=float(m.get("bloom", 0.8)),
                     aberration=float(m.get("aberration", 1.0)),
-                    order=int(m.get("order", 100)))
+                    order=int(m.get("order", 100)),
+                    buffer=max(int(m.get("buffer", 0)), 0))
             except (OSError, ValueError) as e:
                 print(f"cuniculus: skipping plugin {d}: {e}")
     return sorted(found.values(), key=lambda p: (p.order, p.name.lower()))

@@ -20,7 +20,7 @@ reloads it live; compile errors show in the window and the last good version kee
 }
 ```
 
-`bloom` is glow strength, `aberration` scales the colour fringing on beats, `order` sorts the list.
+`bloom` is glow strength, `aberration` scales the colour fringing on beats, `order` sorts the list. `buffer` is optional, see "Keeping it light".
 
 ## scene.frag
 
@@ -53,6 +53,22 @@ colour fringing, tonemapping, vignette and grain afterwards.
 | `uTravel` | float | distance that grows faster when the music is louder |
 | `uIntensity` | float | the user's intensity slider, 0.2..2.0 |
 | `uPrev` | sampler2D | your previous frame, for trails and feedback |
+| `uBuffer` | sampler2D | what `mainBuffer` drew this frame, if you use one |
 | `spectrum(x)` | float | 0..1 level at x in 0..1 (30 Hz to 16 kHz, log scale) |
 | `wave(x)` | float | -1..1 waveform sample at x in 0..1 |
 | `palette(t)` | vec3 | the user's chosen colour palette; use it so the palette switch works |
+
+## Keeping it light
+
+At 4K and 144 Hz a shader runs over a billion times a second, so a long loop per pixel can max out
+any GPU. Soft things (glow, fog, light trails) do not need full resolution. Add `"buffer": 720` to
+`plugin.json` and define a second function in the same `scene.frag`:
+
+```glsl
+void mainBuffer(out vec4 fragColor, in vec2 fragCoord)
+```
+
+It runs first, into a buffer whose short side is that many pixels (never larger than the window).
+`iResolution` is the buffer's size while it runs. Read the result in `mainImage` with
+`texture(uBuffer, fragCoord/iResolution.xy)`. Alpha is yours to use: Rabbit Hole keeps the wall
+distance there, so the full-size pass only takes a few steps to find the exact wall.

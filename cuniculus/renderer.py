@@ -46,7 +46,7 @@ uniform float uBass, uMid, uHigh, uLevel;
 uniform float uBeat, uBeatCount, uBeatPhase, uBeatClock, uBpm;
 uniform float uTravel, uIntensity, uPitch, uEnergy, uKick, uKickCount;
 uniform vec4 uOnsetAge, uOnsetPow, uOnsetId;
-uniform sampler2D uSpectrum, uWave, uPrev;
+uniform sampler2D uSpectrum, uWave, uPrev, uBuffer;
 uniform vec3 uPalA, uPalB, uPalC, uPalD;
 out vec4 cu_FragColor;
 vec3 palette(float t){ return uPalA + uPalB*cos(6.28318530718*(uPalC*t + uPalD)); }
@@ -62,6 +62,16 @@ void main(){
     vec3 r = c.rgb;
     if (any(isnan(r)) || any(isinf(r))) r = vec3(0.0);
     cu_FragColor = vec4(clamp(r, 0.0, 64.0), 1.0);
+}
+"""
+
+# optional first pass, drawn small; alpha is the plugin's own data
+BUFFER_FOOTER = """
+void main(){
+    vec4 c = vec4(0.0);
+    mainBuffer(c, gl_FragCoord.xy);
+    if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0);
+    cu_FragColor = c;
 }
 """
 
@@ -152,6 +162,8 @@ class GLView(QOpenGLWidget):
         self.intensity = 1.0
         self.f = None
         self.prog: QOpenGLShaderProgram | None = None
+        self.buf_prog: QOpenGLShaderProgram | None = None
+        self.buf: QOpenGLFramebufferObject | None = None
         self.scene: list[QOpenGLFramebufferObject] = []
         self.bloom: list[QOpenGLFramebufferObject] = []
         self.flip = 0
@@ -203,13 +215,20 @@ class GLView(QOpenGLWidget):
             self.shader_error.emit(f"{plugin.name}: {e}")
             return
         prog, log = self._build(PLUGIN_HEADER + src + PLUGIN_FOOTER)
+        buf_prog = None
+        if prog is not None and plugin.buffer > 0:
+            buf_prog, log = self._build(PLUGIN_HEADER + src + BUFFER_FOOTER)
+            if buf_prog is None:
+                prog = None
         if prog is None:
             print(f"cuniculus: shader error in {plugin.shader}\n{log}")
             self.shader_error.emit(f"{plugin.name}: shader error\n{log.strip()[:600]}")
             if self.plugin is None or self.plugin.id != plugin.id:
                 return                            # keep showing the previous one
         else:
-            self.prog = prog
+            self.prog, self.buf_prog = prog, buf_prog
+            self.buf_lines = plugin.buffer
+            self.buf = None                       # made at the right size on the next frame
             self.shader_error.emit("")
         if self.plugin is None or self.plugin.id != plugin.id:
             if self.watcher.files():
@@ -262,6 +281,7 @@ class GLView(QOpenGLWidget):
             fbo.bind()
             self.f.glClearColor(0, 0, 0, 1)
             self.f.glClear(0x4000)
+        self.buf = None
         self.bloom = []
         for _ in range(BLOOM_LEVELS):
             W, H = max(W // 2, 2), max(H // 2, 2)
@@ -323,11 +343,7 @@ class GLView(QOpenGLWidget):
         # ---- scene pass (HDR), previous frame available as uPrev
         src, dst = self.scene[self.flip], self.scene[1 - self.flip]
         self.flip = 1 - self.flip
-        dst.bind()
         W, H = dst.width(), dst.height()
-        f.glViewport(0, 0, W, H)
-        p = self.prog
-        p.bind()
         self._bind_tex(0, self.tex_spec)
         f.glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, NBANDS, 1, 0, GL_RED, GL_FLOAT,
                        np.ascontiguousarray(ft.spectrum, np.float32))
@@ -335,34 +351,53 @@ class GLView(QOpenGLWidget):
         f.glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, NWAVE, 1, 0, GL_RED, GL_FLOAT,
                        np.ascontiguousarray(ft.wave, np.float32))
         self._bind_tex(2, src.texture())
-        p.setUniformValue("uSpectrum", 0)
-        p.setUniformValue("uWave", 1)
-        p.setUniformValue("uPrev", 2)
-        p.setUniformValue("iResolution", QVector3D(float(W), float(H), 1.0))
-        p.setUniformValue("iTime", float(now - self.t0))
-        p.setUniformValue("iTimeDelta", float(dt))
-        p.setUniformValue("iFrame", self.frame)
-        for name, key in (("uBass", "bass"), ("uMid", "mid"), ("uHigh", "high"), ("uLevel", "level")):
-            p.setUniformValue(name, float(min(self.sm[key], 1.0)))
-        p.setUniformValue("uBeat", float(beat))
-        p.setUniformValue("uBeatCount", float(ft.beat_count % 4096))
-        p.setUniformValue("uBeatPhase", float(ft.beat_phase))
-        p.setUniformValue("uBpm", float(ft.bpm))
-        p.setUniformValue("uPitch", float(self.pitch))
-        p.setUniformValue("uEnergy", float(min(self.sm["energy"], 1.0)))
-        p.setUniformValue("uKick", float(self.kick))
-        p.setUniformValue("uKickCount", float(ft.bass_hits % 4096))
         recent = sorted(self.hits, reverse=True) + [(now - 99.0, 0.0, 0)] * 4
-        ages = [min(now - h[0], 99.0) for h in recent[:4]]
-        p.setUniformValue("uOnsetAge", QVector4D(*ages))
-        p.setUniformValue("uOnsetPow", QVector4D(*[h[1] for h in recent[:4]]))
-        p.setUniformValue("uOnsetId", QVector4D(*[float(h[2]) for h in recent[:4]]))
-        p.setUniformValue("uBeatClock", float(self.clock % 3840.0))
-        p.setUniformValue("uTravel", float(self.travel))
-        p.setUniformValue("uIntensity", float(inten))
-        for name, v in zip(("uPalA", "uPalB", "uPalC", "uPalD"), PALETTES[self.palette][1]):
-            p.setUniformValue(name, QVector3D(*v))
-        f.glDrawArrays(GL_TRIANGLES, 0, 3)
+        recent = [(min(now - h[0], 99.0), h[1], float(h[2])) for h in recent[:4]]
+
+        def uniforms(p: QOpenGLShaderProgram, w: int, h: int) -> None:
+            p.setUniformValue("uSpectrum", 0)
+            p.setUniformValue("uWave", 1)
+            p.setUniformValue("uPrev", 2)
+            p.setUniformValue("uBuffer", 3)
+            p.setUniformValue("iResolution", QVector3D(float(w), float(h), 1.0))
+            p.setUniformValue("iTime", float(now - self.t0))
+            p.setUniformValue("iTimeDelta", float(dt))
+            p.setUniformValue("iFrame", self.frame)
+            for name, key in (("uBass", "bass"), ("uMid", "mid"), ("uHigh", "high"), ("uLevel", "level")):
+                p.setUniformValue(name, float(min(self.sm[key], 1.0)))
+            p.setUniformValue("uBeat", float(beat))
+            p.setUniformValue("uBeatCount", float(ft.beat_count % 4096))
+            p.setUniformValue("uBeatPhase", float(ft.beat_phase))
+            p.setUniformValue("uBpm", float(ft.bpm))
+            p.setUniformValue("uPitch", float(self.pitch))
+            p.setUniformValue("uEnergy", float(min(self.sm["energy"], 1.0)))
+            p.setUniformValue("uKick", float(self.kick))
+            p.setUniformValue("uKickCount", float(ft.bass_hits % 4096))
+            p.setUniformValue("uOnsetAge", QVector4D(*[h[0] for h in recent]))
+            p.setUniformValue("uOnsetPow", QVector4D(*[h[1] for h in recent]))
+            p.setUniformValue("uOnsetId", QVector4D(*[h[2] for h in recent]))
+            p.setUniformValue("uBeatClock", float(self.clock % 3840.0))
+            p.setUniformValue("uTravel", float(self.travel))
+            p.setUniformValue("uIntensity", float(inten))
+            for name, v in zip(("uPalA", "uPalB", "uPalC", "uPalD"), PALETTES[self.palette][1]):
+                p.setUniformValue(name, QVector3D(*v))
+
+        def draw(p: QOpenGLShaderProgram, target: QOpenGLFramebufferObject) -> None:
+            target.bind()
+            w, h = target.width(), target.height()
+            f.glViewport(0, 0, w, h)
+            p.bind()
+            uniforms(p, w, h)
+            f.glDrawArrays(GL_TRIANGLES, 0, 3)
+
+        if self.buf_prog is not None:
+            if self.buf is None:
+                k = min(1.0, self.buf_lines / min(W, H))      # never larger than the window
+                self.buf = self._fbo(round(W * k), round(H * k))
+            self._bind_tex(3, 0)                  # never sample the buffer while drawing into it
+            draw(self.buf_prog, self.buf)
+            self._bind_tex(3, self.buf.texture())
+        draw(self.prog, dst)
         self.frame += 1
 
         # ---- bloom: prefilter, downsample chain, additive upsample chain
