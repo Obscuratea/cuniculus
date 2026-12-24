@@ -1,0 +1,10 @@
+{
+  "name": "Wormhole",
+  "author": "Cuniculus",
+  "description": "Race down a deep, twisting throat of plasma. Kicks send hoops of light whipping past, every hit sends lightning along the walls, and stars stream past with the highs.",
+  "shader": "scene.frag",
+  "buffer": 640,
+  "bloom": 0.8,
+  "aberration": 0.6,
+  "order": 1
+}

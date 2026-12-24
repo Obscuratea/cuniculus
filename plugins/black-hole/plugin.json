@@ -1,0 +1,10 @@
+{
+  "name": "Black Hole",
+  "author": "Cuniculus",
+  "description": "Orbit a black hole at the tempo of the song. Its glowing disk is the spectrum, bass at the inner edge and highs at the rim, and kicks send waves of light out through it.",
+  "shader": "scene.frag",
+  "buffer": 1080,
+  "bloom": 0.8,
+  "aberration": 0.3,
+  "order": 2
+}

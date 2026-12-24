@@ -4,13 +4,14 @@ A music visualizer for whatever your system is playing, inspired by the rabbit-h
 tunnel from Sonique. *Cuniculus* is Latin for rabbit and for burrow.
 
 - Listens to system output through PipeWire. No player, no setup.
-- Five visualizers, made to feel the music: they react to the kick, the pitch and how big the
+- Seven visualizers, made to feel the music: they react to the kick, the pitch and how big the
   moment is (a breakdown looks calm, a drop goes all out), not just to loudness.
 
 ![Rabbit Hole](screenshots/rabbit-hole.jpg)
 
 | | |
 |---|---|
+| ![Wormhole](screenshots/wormhole.jpg) | ![Black Hole](screenshots/black-hole.jpg) |
 | ![Lodestar](screenshots/lodestar.jpg) | ![Cymatica](screenshots/cymatica.jpg) |
 | ![Fiesta](screenshots/fiesta.jpg) | ![Nova](screenshots/nova.jpg) |
 
@@ -22,6 +23,12 @@ tunnel from Sonique. *Cuniculus* is Latin for rabbit and for burrow.
   the mids, glitter follows the highs, and light trails weave down the middle. Every kick fires
   a ring of light ahead of you, surges the speed and steps the colours; the tunnel changes
   shape every 16 kicks.
+- **Wormhole**: a race down a deep, twisting throat of plasma. The spectrum decides which strands
+  burn, kicks send hoops of light whipping past, every hit sends lightning along the walls, and
+  stars stream past with the highs.
+- **Black Hole**: an orbit around a black hole at the song's tempo, so faster music spins faster.
+  Gravity bends the glowing disk over the top and under the bottom. The disk is the spectrum, bass at
+  the inner edge and highs at the rim, and kicks send waves of light out through it.
 - **Lodestar**: a liquid-metal star with three families of spikes, one each for bass, mids and
   highs, so a kick visibly punches the big spikes out. A spectrum disk turns with the tempo,
   every kick sends out a ring and a shock shell, and particle streams open from the poles at full energy.
@@ -56,7 +63,7 @@ Visualizers are plugins: a folder with one shader file. See [PLUGINS.md](PLUGINS
 - X11 or Wayland, any desktop. There is no desktop-specific code.
 
 **Tested on:** CachyOS, KDE Plasma on Wayland, AMD RX 9070 XT. Other setups should work but
-have not been tried. The heavier visualizers (Rabbit Hole, Lodestar) are tuned for a strong GPU
+have not been tried. The heavier visualizers (Rabbit Hole, Wormhole, Lodestar) are tuned for a strong GPU
 and will run slower on a modest one.
 
 There is no distro package yet; for now clone the folder and run `./run.sh`.
